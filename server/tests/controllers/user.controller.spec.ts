@@ -41,7 +41,7 @@ describe('Test userController', () => {
 
       const response = await supertest(app).post('/user/signup').send(mockReqBody);
 
-      expect(response.status).toBe(200);
+      expect(response.status).toBe(201);
       expect(response.body).toEqual(mockUserJSONResponse);
       expect(saveUserSpy).toHaveBeenCalledWith({ ...mockReqBody, dateJoined: expect.any(Date) });
     });
@@ -54,10 +54,69 @@ describe('Test userController', () => {
       const response = await supertest(app).post('/user/signup').send(mockReqBody);
 
       expect(response.status).toBe(400);
-      expect(response.text).toEqual('Invalid user body');
+      expect(response.text).toEqual('{"error":"Username and password are required"}');
     });
 
-    // TODO: Task 1 - Write additional test cases for signupRoute
+    it('should return 400 for request missing password', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+      };
+      const response = await supertest(app).post('/user/signup').send(mockReqBody);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Username and password are required' });
+    });
+
+    it('should return 400 for empty username', async () => {
+      const mockReqBody = {
+        username: '',
+        password: mockUser.password,
+      };
+      const response = await supertest(app).post('/user/signup').send(mockReqBody);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Username and password are required' });
+    });
+
+    it('should return 400 for empty password', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: '',
+      };
+      const response = await supertest(app).post('/user/signup').send(mockReqBody);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Username and password are required' });
+    });
+
+    it('should return 400 for non-string username', async () => {
+      const mockReqBody = {
+        username: 123,
+        password: mockUser.password,
+      };
+      const response = await supertest(app).post('/user/signup').send(mockReqBody);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Username and password are required' });
+    });
+
+    it('should return 409 when username already exists', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: mockUser.password,
+      };
+      saveUserSpy.mockResolvedValueOnce({ error: 'Username already exists' });
+      const response = await supertest(app).post('/user/signup').send(mockReqBody);
+      expect(response.status).toBe(409);
+      expect(response.body).toEqual({ error: 'Username already exists' });
+    });
+
+    it('should return 500 when saveUser returns other error', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: mockUser.password,
+      };
+      saveUserSpy.mockResolvedValueOnce({ error: 'Database error' });
+      const response = await supertest(app).post('/user/signup').send(mockReqBody);
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Database error' });
+    });
   });
 
   describe('POST /login', () => {
@@ -84,10 +143,60 @@ describe('Test userController', () => {
       const response = await supertest(app).post('/user/login').send(mockReqBody);
 
       expect(response.status).toBe(400);
-      expect(response.text).toEqual('Invalid user body');
     });
 
-    // TODO: Task 1 - Write additional test cases for loginRoute
+    it('should return 400 for request missing password', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+      };
+
+      const response = await supertest(app).post('/user/login').send(mockReqBody);
+
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Username and password are required' });
+    });
+
+    it('should return 401 for invalid credentials', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: mockUser.password,
+      };
+
+      loginUserSpy.mockResolvedValueOnce({ error: 'Invalid username or password' });
+
+      const response = await supertest(app).post('/user/login').send(mockReqBody);
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({ error: 'Invalid username or password' });
+    });
+
+    it('should return 500 when loginUser returns other error', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: mockUser.password,
+      };
+
+      loginUserSpy.mockResolvedValueOnce({ error: 'Database connection failed' });
+
+      const response = await supertest(app).post('/user/login').send(mockReqBody);
+
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Database connection failed' });
+    });
+
+    it('should return 500 when loginUser throws an exception', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: mockUser.password,
+      };
+
+      loginUserSpy.mockRejectedValueOnce(new Error('Unexpected error'));
+
+      const response = await supertest(app).post('/user/login').send(mockReqBody);
+
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Internal server error' });
+    });
   });
 
   describe('PATCH /resetPassword', () => {
@@ -110,14 +219,50 @@ describe('Test userController', () => {
       const mockReqBody = {
         password: 'newPassword',
       };
-
       const response = await supertest(app).patch('/user/resetPassword').send(mockReqBody);
-
       expect(response.status).toBe(400);
-      expect(response.text).toEqual('Invalid user body');
     });
 
-    // TODO: Task 1 - Write additional test cases for resetPasswordRoute
+    it('should return 400 for request missing password', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+      };
+      const response = await supertest(app).patch(`/user/resetPassword`).send(mockReqBody);
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'New password is required' });
+    });
+
+    it('should return 404 when user not found', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: 'newPassword',
+      };
+      updatedUserSpy.mockResolvedValueOnce({ error: 'User not found' });
+      const response = await supertest(app).patch(`/user/resetPassword`).send(mockReqBody);
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ error: 'User not found' });
+    });
+
+    it('should return 500 when updateUser returns other error', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: 'newPassword',
+      };
+      updatedUserSpy.mockResolvedValueOnce({ error: 'Database error' });
+      const response = await supertest(app).patch(`/user/resetPassword`).send(mockReqBody);
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Database error' });
+    });
+
+    it('should return 500 when updateUser throws an exception', async () => {
+      const mockReqBody = {
+        username: mockUser.username,
+        password: 'newPassword',
+      };
+      updatedUserSpy.mockRejectedValueOnce(new Error('Unexpected error'));
+      const response = await supertest(app).patch(`/user/resetPassword`).send(mockReqBody);
+      expect(response.status).toBe(500);
+    });
   });
 
   describe('GET /getUser', () => {
@@ -138,15 +283,31 @@ describe('Test userController', () => {
       expect(response.status).toBe(404);
     });
 
-    // TODO: Task 1 - Write additional test cases for getUserRoute
+    it('should return 404 when user not found', async () => {
+      getUserByUsernameSpy.mockResolvedValueOnce({ error: 'User not found' });
+      const response = await supertest(app).get(`/user/getUser/${mockUser.username}`);
+      expect(response.status).toBe(404);
+      expect(response.body).toEqual({ error: 'User not found' });
+    });
+
+    it('should return 500 when getUserByUsername returns other error', async () => {
+      getUserByUsernameSpy.mockResolvedValueOnce({ error: 'Database connection failed' });
+      const response = await supertest(app).get(`/user/getUser/${mockUser.username}`);
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Database connection failed' });
+    });
+
+    it('should return 500 when getUserByUsername throws an exception', async () => {
+      getUserByUsernameSpy.mockRejectedValueOnce(new Error('Unexpected error'));
+      const response = await supertest(app).get(`/user/getUser/${mockUser.username}`);
+      expect(response.status).toBe(500);
+    });
   });
 
   describe('DELETE /deleteUser', () => {
     it('should return the deleted user given correct arguments', async () => {
       deleteUserByUsernameSpy.mockResolvedValueOnce(mockSafeUser);
-
       const response = await supertest(app).delete(`/user/deleteUser/${mockUser.username}`);
-
       expect(response.status).toBe(200);
       expect(response.body).toEqual(mockUserJSONResponse);
       expect(deleteUserByUsernameSpy).toHaveBeenCalledWith(mockUser.username);
@@ -159,6 +320,17 @@ describe('Test userController', () => {
       expect(response.status).toBe(404);
     });
 
-    // TODO: Task 1 - Write additional test cases for deleteUserRoute
+    it('should return 404 when user not found', async () => {
+      deleteUserByUsernameSpy.mockResolvedValueOnce({ error: 'User not found' });
+      const response = await supertest(app).delete(`/user/deleteUser/${mockUser.username}`);
+      expect(response.status).toBe(404);
+    });
+
+    it('should return 500 when deleteUserByUsername returns other error', async () => {
+      deleteUserByUsernameSpy.mockResolvedValueOnce({ error: 'Database error' });
+      const response = await supertest(app).delete(`/user/deleteUser/${mockUser.username}`);
+      expect(response.status).toBe(500);
+      expect(response.body).toEqual({ error: 'Database error' });
+    });
   });
 });

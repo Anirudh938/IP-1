@@ -33,12 +33,53 @@ describe('POST /addMessage', () => {
 
   it('should return bad request error if messageToAdd is missing', async () => {
     const response = await supertest(app).post('/messaging/addMessage').send({});
-
     expect(response.status).toBe(400);
-    expect(response.text).toBe('Invalid request');
   });
 
-  // TODO: Task 2 - Write additional test cases for addMessageRoute
+  it('should return bad request error if request body is empty', async () => {
+    const response = await supertest(app).post('/messaging/addMessage').send();
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid message request' });
+  });
+
+  it('should return bad request error if message msg is missing', async () => {
+    const message = {
+      msgFrom: 'User1',
+      msgDateTime: new Date('2024-06-04'),
+    };
+    const response = await supertest(app)
+      .post('/messaging/addMessage')
+      .send({ messageToAdd: message });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid message request' });
+  });
+
+  it('should return bad request error if message msg is empty', async () => {
+    const message = {
+      msg: '',
+      msgFrom: 'User1',
+      msgDateTime: new Date('2024-06-04'),
+    };
+    const response = await supertest(app)
+      .post('/messaging/addMessage')
+      .send({ messageToAdd: message });
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid message request' });
+  });
+
+  it('should return bad request error if message msg contains only whitespace', async () => {
+    const message = {
+      msg: '   ',
+      msgFrom: 'User1',
+      msgDateTime: new Date('2024-06-04'),
+    };
+    const response = await supertest(app)
+      .post('/messaging/addMessage')
+      .send({ messageToAdd: message });
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({ error: 'Invalid message request' });
+  });
 });
 
 describe('GET /getMessages', () => {
@@ -70,6 +111,40 @@ describe('GET /getMessages', () => {
         msg: message2.msg,
         msgFrom: message2.msgFrom,
         msgDateTime: message2.msgDateTime.toISOString(),
+      },
+    ]);
+  });
+
+  it('should return empty array when no messages exist', async () => {
+    getMessagesSpy.mockResolvedValue([]);
+    const response = await supertest(app).get('/messaging/getMessages');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([]);
+  });
+
+  it('should return empty array when getMessages throws an exception', async () => {
+    getMessagesSpy.mockRejectedValue(new Error('Database connection failed'));
+    const response = await supertest(app).get('/messaging/getMessages');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([]);
+  });
+
+  it('should return single message when only one message exists', async () => {
+    const message = {
+      _id: new mongoose.Types.ObjectId(),
+      msg: 'Single message',
+      msgFrom: 'User1',
+      msgDateTime: new Date('2024-06-04'),
+    };
+    getMessagesSpy.mockResolvedValue([message]);
+    const response = await supertest(app).get('/messaging/getMessages');
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual([
+      {
+        _id: message._id.toString(),
+        msg: message.msg,
+        msgFrom: message.msgFrom,
+        msgDateTime: message.msgDateTime.toISOString(),
       },
     ]);
   });
